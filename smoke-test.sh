@@ -11,8 +11,14 @@ PORT="${SLOP_HELLO_PORT:-18080}"
 CONTAINER="slop-hello-smoke-$$"
 FAILED=0
 
+# Both scratch files are created up front so the exit trap can always clean
+# them up, even if the script dies half way through.
+BODY=$(mktemp)
+SERVED=$(mktemp)
+
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  rm -f "$BODY" "$SERVED"
 }
 trap cleanup EXIT
 
@@ -56,8 +62,6 @@ http_code() {
 
 echo "== checks =="
 
-BODY=$(mktemp)
-trap 'cleanup; rm -f "$BODY" "$SERVED"' EXIT
 check "GET / returns 200" test "$(http_code "http://localhost:$PORT/" "$BODY")" = "200"
 check "body contains 'Hello, World'" grep -q "Hello, World" "$BODY"
 
@@ -82,7 +86,6 @@ fi
 # Nothing machine-specific should have made it into the image: the served files
 # are hand-written, so an absolute local path in them would mean a build leaked
 # something it should not have.
-SERVED=$(mktemp)
 docker exec "$CONTAINER" cat /usr/share/nginx/html/index.html >"$SERVED"
 if grep -q '/home/\|/Users/' "$SERVED"; then
   echo "FAIL - served page contains an absolute local path"
