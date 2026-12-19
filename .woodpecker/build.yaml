@@ -1,0 +1,48 @@
+# Build and publish slop-hello (home-dev, namespace `slop-hello`).
+#
+# Same shape as the other app repos on this Woodpecker (bench-chroma-rush, driftline): a lint gate in
+# .woodpecker/lint.yaml, then this build-and-push step. Tags are `:$CI_COMMIT_SHA` (immutable, what a
+# manifest should pin) and `:latest`.
+#
+# The build runs on beefcake-ci-1's *own* dockerd (`DOCKER_HOST=tcp://docker-beefcake-ci-1:2375`): a
+# step is a pod, so it has no docker socket of its own. ci-1 is the only CI node with a running daemon
+# (measured 2026-12-15 - the other three still advertise a Service and Endpoints and then fail), so
+# this host is not a tunable.
+#
+# `privileged: true` needs this repo trusted for `security`, which is instance-admin set only.
+#
+# There is deliberately NO deploy step: home-ops has no clusters/dev/applications/slop-hello/ yet, and
+# a `wp-kustomize-deploy` stamp into a path that does not exist fails the pipeline for a reason that has
+# nothing to do with this code. Ticket 14 adds the manifests; the deploy step comes with them.
+steps:
+  - name: build-and-push
+    image: docker.io/library/docker:cli
+    privileged: true
+    environment:
+      DOCKER_HOST: tcp://docker-beefcake-ci-1:2375
+      IMAGE: docker.io/initialed85/slop-hello
+    backend_options:
+      kubernetes:
+        # Native Kubernetes Secrets in the woodpecker namespace, mapped to env vars. A deploy key
+        # answers for one repository; this one is Docker Hub, and a hijacked pipeline can push this
+        # image and nothing else.
+        secrets:
+          - name: dockerhub
+            key: username
+            target:
+              env: DOCKERHUB_USER
+          - name: dockerhub
+            key: token
+            target:
+              env: DOCKERHUB_TOKEN
+    commands:
+      - docker info --format 'daemon={{.Name}} root={{.DockerRootDir}} images_before={{.Images}}'
+      - echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
+      - docker build -t "$IMAGE:$CI_COMMIT_SHA" -t "$IMAGE:latest" .
+      - docker push "$IMAGE:$CI_COMMIT_SHA"
+      - docker push "$IMAGE:latest"
+      - docker inspect --format 'digest={{.RepoDigests}}' "$IMAGE:$CI_COMMIT_SHA"
+
+when:
+  branch: master
+  event: push
