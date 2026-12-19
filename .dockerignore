@@ -1,0 +1,9 @@
+# Allowlist, not blocklist: the image gets nginx.conf and web/ and nothing else,
+# so a stray file in the checkout (notes, editor junk, a worktree's .git pointer)
+# cannot end up baked into the image.
+#
+# If you add a path that belongs in the image, add it here too - it will
+# silently not be copied otherwise.
+*
+!nginx.conf
+!web/
