@@ -1,0 +1,7 @@
+# Agent runtime state (pi session logs, plans, schedule leases). Never commit
+# this: it is per-machine, per-session, and this repo is public.
+.pi/
+
+# Local scratch
+*.tmp
+.DS_Store
